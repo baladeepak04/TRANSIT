@@ -1,0 +1,170 @@
+// TransitOps — Transport Operations Management System
+// Prisma schema: Users/Roles, Vehicles, Drivers, Trips, Maintenance, Fuel, Expenses
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- ENUMS ----------
+
+enum RoleName {
+  FLEET_MANAGER
+  DISPATCHER
+  SAFETY_OFFICER
+  FINANCIAL_ANALYST
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  ON_TRIP
+  IN_SHOP
+  RETIRED
+}
+
+enum DriverStatus {
+  AVAILABLE
+  ON_TRIP
+  OFF_DUTY
+  SUSPENDED
+}
+
+enum TripStatus {
+  DRAFT
+  DISPATCHED
+  COMPLETED
+  CANCELLED
+}
+
+enum ExpenseCategory {
+  TOLL
+  REPAIR
+  MAINTENANCE
+  OTHER
+}
+
+// ---------- CORE MODELS ----------
+
+model Role {
+  id    String   @id @default(cuid())
+  name  RoleName @unique
+  users User[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id])
+  createdAt    DateTime @default(now())
+}
+
+model Vehicle {
+  id               String        @id @default(cuid())
+  regNumber        String        @unique
+  name             String // model / name
+  type             String // truck, van, trailer, etc.
+  maxLoadCapacity  Float // kg
+  odometer         Float         @default(0)
+  acquisitionCost  Float
+  region           String?
+  status           VehicleStatus @default(AVAILABLE)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  trips            Trip[]
+  maintenanceLogs  MaintenanceLog[]
+  fuelLogs         FuelLog[]
+  expenses         Expense[]
+}
+
+model Driver {
+  id              String       @id @default(cuid())
+  name            String
+  licenseNumber   String       @unique
+  licenseCategory String
+  licenseExpiry   DateTime
+  contactNumber   String
+  safetyScore     Int          @default(100)
+  status          DriverStatus @default(AVAILABLE)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  trips           Trip[]
+}
+
+model Trip {
+  id             String     @id @default(cuid())
+  source         String
+  destination    String
+  vehicleId      String
+  driverId       String
+  cargoWeight    Float
+  plannedDistance Float
+  status         TripStatus @default(DRAFT)
+  dispatchedAt   DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  vehicle        Vehicle    @relation(fields: [vehicleId], references: [id])
+  driver         Driver     @relation(fields: [driverId], references: [id])
+  fuelLogs       FuelLog[]
+  expenses       Expense[]
+
+  @@index([vehicleId])
+  @@index([driverId])
+}
+
+model MaintenanceLog {
+  id           String    @id @default(cuid())
+  vehicleId    String
+  serviceType  String
+  description  String?
+  openedAt     DateTime  @default(now())
+  closedAt     DateTime?
+  cost         Float?
+  isActive     Boolean   @default(true) // true while vehicle is "In Shop" for this record
+  createdAt    DateTime  @default(now())
+
+  vehicle      Vehicle   @relation(fields: [vehicleId], references: [id])
+
+  @@index([vehicleId])
+}
+
+model FuelLog {
+  id        String   @id @default(cuid())
+  vehicleId String
+  tripId    String?
+  liters    Float
+  cost      Float
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id])
+  trip      Trip?    @relation(fields: [tripId], references: [id])
+
+  @@index([vehicleId])
+}
+
+model Expense {
+  id        String          @id @default(cuid())
+  vehicleId String
+  tripId    String?
+  category  ExpenseCategory
+  amount    Float
+  note      String?
+  date      DateTime        @default(now())
+  createdAt DateTime        @default(now())
+
+  vehicle   Vehicle         @relation(fields: [vehicleId], references: [id])
+  trip      Trip?           @relation(fields: [tripId], references: [id])
+
+  @@index([vehicleId])
+}
